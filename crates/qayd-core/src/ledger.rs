@@ -1,7 +1,11 @@
 use crate::ast::Side;
-use crate::checker::{with_min_scale, AccountKind, CheckedProgram, EntryKind, LedgerEntry};
+use crate::checker::{
+    with_min_scale, AccountKind, CheckedPosting, CheckedProgram, EntryKind, LedgerEntry,
+    MonetaryClass,
+};
+use crate::error::QaydError;
 use chrono::NaiveDate;
-use rust_decimal::Decimal;
+use rust_decimal::{Decimal, RoundingStrategy};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -14,6 +18,13 @@ pub enum QueryMode {
     /// Includes all entries where `effective <= as_of`.
     #[serde(rename = "restated")]
     AsRestated,
+}
+
+/// Optional extensions for financial statement generation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct ReportOptions<'a> {
+    pub by_cost_center: bool,
+    pub inflation_index: Option<&'a str>,
 }
 
 /// Single account row in a trial balance or financial statement.
@@ -84,13 +95,59 @@ pub struct UnitIncomeStatement {
     pub net_income: Decimal,
 }
 
-/// Combined Balance Sheet and Income Statement financial report.
+/// Active-period Income Statement breakdown for a single `(unit, cost_center)`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CostCenterReport {
+    pub unit: String,
+    pub cost_center: String,
+    #[serde(with = "rust_decimal::serde::str")]
+    pub revenues: Decimal,
+    #[serde(with = "rust_decimal::serde::str")]
+    pub expenses: Decimal,
+    #[serde(with = "rust_decimal::serde::str")]
+    pub net_income: Decimal,
+}
+
+/// Constant Purchasing Power (CPP) inflation audit report for a single index and unit.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InflationReport {
+    pub index: String,
+    pub unit: String,
+    pub as_of: NaiveDate,
+    #[serde(with = "rust_decimal::serde::str")]
+    pub cutoff_index_rate: Decimal,
+    #[serde(with = "rust_decimal::serde::str")]
+    pub nominal_net_monetary_position: Decimal,
+    #[serde(with = "rust_decimal::serde::str")]
+    pub restated_net_monetary_position: Decimal,
+    #[serde(with = "rust_decimal::serde::str")]
+    pub net_monetary_gain_loss: Decimal,
+    #[serde(with = "rust_decimal::serde::str")]
+    pub nominal_net_income: Decimal,
+    #[serde(with = "rust_decimal::serde::str")]
+    pub restated_operating_profit: Decimal,
+    #[serde(with = "rust_decimal::serde::str")]
+    pub real_comprehensive_profit: Decimal,
+    #[serde(with = "rust_decimal::serde::str")]
+    pub nominal_equity_base: Decimal,
+    #[serde(with = "rust_decimal::serde::str")]
+    pub restated_equity_baseline: Decimal,
+    #[serde(with = "rust_decimal::serde::str")]
+    pub capital_maintenance_gap: Decimal,
+    pub silent_capital_erosion: bool,
+}
+
+/// Combined Balance Sheet and Income Statement financial report with optional v0.2 analytics.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FinancialStatements {
     pub as_of: Option<NaiveDate>,
     pub mode: QueryMode,
     pub balance_sheet: BTreeMap<String, UnitBalanceSheet>,
     pub income_statement: BTreeMap<String, UnitIncomeStatement>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cost_center_report: Option<Vec<CostCenterReport>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub inflation_report: Option<InflationReport>,
     pub is_balanced: bool,
 }
 
@@ -118,6 +175,36 @@ impl Ledger {
             .iter()
             .flat_map(|e| [e.effective, e.recorded])
             .max()
+    }
+
+    /// Looks up the index rate on `date` using exact match or deterministic linear interpolation.
+    /// Returns `QaydError::IndexOutOfRange` when `date` falls outside observed bounds.
+    pub fn lookup_index(&self, index: &str, date: NaiveDate) -> Result<Decimal, QaydError> {
+        let info = self
+            .program
+            .indexes
+            .get(index)
+            .ok_or_else(|| QaydError::UndefinedIndex {
+                index: index.to_string(),
+                span: None,
+            })?;
+
+        if let Some(&exact) = info.rates.get(&date) {
+            return Ok(exact);
+        }
+
+        let earlier = info.rates.range(..=date).next_back();
+        let later = info.rates.range(date..).next();
+        let (Some((d1, r1)), Some((d2, r2))) = (earlier, later) else {
+            return Err(QaydError::IndexOutOfRange {
+                index: index.to_string(),
+                date,
+            });
+        };
+
+        let elapsed = Decimal::from((date - *d1).num_days());
+        let span_days = Decimal::from((*d2 - *d1).num_days());
+        Ok(*r1 + ((*r2 - *r1) * elapsed) / span_days)
     }
 
     /// Computes the per-unit Trial Balance as of `as_of` (defaults to `max_date`) under `mode`.
@@ -199,6 +286,17 @@ impl Ledger {
         as_of: Option<NaiveDate>,
         mode: QueryMode,
     ) -> FinancialStatements {
+        self.financial_statements_with_options(as_of, mode, ReportOptions::default())
+            .expect("default financial statement options never fail")
+    }
+
+    /// Computes financial statements with optional cost-center breakdown and CPP inflation audit.
+    pub fn financial_statements_with_options(
+        &self,
+        as_of: Option<NaiveDate>,
+        mode: QueryMode,
+        options: ReportOptions<'_>,
+    ) -> Result<FinancialStatements, QaydError> {
         let resolved_as_of = as_of.or_else(|| self.max_date());
         let tb = self.trial_balance(resolved_as_of, mode);
         let pre_close_totals = self.accumulate(resolved_as_of, mode, true);
@@ -302,13 +400,236 @@ impl Ledger {
             );
         }
 
-        FinancialStatements {
+        let cost_center_report = if options.by_cost_center {
+            Some(self.compute_cost_center_report(resolved_as_of, mode))
+        } else {
+            None
+        };
+
+        let inflation_report = if let Some(index_name) = options.inflation_index {
+            Some(self.compute_inflation_report(resolved_as_of, mode, index_name)?)
+        } else {
+            None
+        };
+
+        Ok(FinancialStatements {
             as_of: resolved_as_of,
             mode,
             balance_sheet,
             income_statement,
+            cost_center_report,
+            inflation_report,
             is_balanced: tb.is_balanced,
+        })
+    }
+
+    fn active_period_flow_postings(
+        &self,
+        as_of: Option<NaiveDate>,
+        mode: QueryMode,
+    ) -> Vec<(NaiveDate, &CheckedPosting)> {
+        let last_prior_close_epoch = self
+            .program
+            .entries
+            .iter()
+            .filter(|e| e.kind == EntryKind::PeriodClose && entry_included(e, as_of, mode, true))
+            .filter_map(|e| e.closed_epoch)
+            .max();
+
+        let mut postings = Vec::new();
+        for entry in &self.program.entries {
+            if !matches!(entry.kind, EntryKind::Transaction | EntryKind::Adjustment) {
+                continue;
+            }
+            if !entry_included(entry, as_of, mode, true) {
+                continue;
+            }
+            if last_prior_close_epoch.is_some_and(|ep| entry.effective <= ep) {
+                continue;
+            }
+            for p in &entry.postings {
+                if self
+                    .program
+                    .accounts
+                    .get(&p.account)
+                    .is_some_and(|a| a.kind == AccountKind::Flow)
+                {
+                    postings.push((entry.effective, p));
+                }
+            }
         }
+        postings
+    }
+
+    fn compute_cost_center_report(
+        &self,
+        as_of: Option<NaiveDate>,
+        mode: QueryMode,
+    ) -> Vec<CostCenterReport> {
+        let mut grouped: BTreeMap<(String, String), (Decimal, Decimal)> = BTreeMap::new();
+
+        for (_, p) in self.active_period_flow_postings(as_of, mode) {
+            let Some(acc_info) = self.program.accounts.get(&p.account) else {
+                continue;
+            };
+            let cc = p
+                .cost_center
+                .clone()
+                .unwrap_or_else(|| "Unallocated".to_string());
+            let slot = grouped
+                .entry((p.unit.clone(), cc))
+                .or_insert((Decimal::ZERO, Decimal::ZERO));
+            match (acc_info.normal_side, p.side) {
+                (Some(Side::Credit), Side::Credit) => slot.0 += p.amount,
+                (Some(Side::Credit), Side::Debit) => slot.0 -= p.amount,
+                (Some(Side::Debit), Side::Debit) => slot.1 += p.amount,
+                (Some(Side::Debit), Side::Credit) => slot.1 -= p.amount,
+                (None, _) => {}
+            }
+        }
+
+        grouped
+            .into_iter()
+            .map(|((unit, cost_center), (raw_rev, raw_exp))| {
+                let precision = self
+                    .program
+                    .units
+                    .get(&unit)
+                    .map(|u| u.precision)
+                    .unwrap_or(0);
+                let revenues = with_min_scale(raw_rev, precision);
+                let expenses = with_min_scale(raw_exp, precision);
+                let net_income = with_min_scale(revenues - expenses, precision);
+                CostCenterReport {
+                    unit,
+                    cost_center,
+                    revenues,
+                    expenses,
+                    net_income,
+                }
+            })
+            .collect()
+    }
+
+    fn compute_inflation_report(
+        &self,
+        as_of: Option<NaiveDate>,
+        mode: QueryMode,
+        index_name: &str,
+    ) -> Result<InflationReport, QaydError> {
+        let index_info =
+            self.program
+                .indexes
+                .get(index_name)
+                .ok_or_else(|| QaydError::UndefinedIndex {
+                    index: index_name.to_string(),
+                    span: None,
+                })?;
+        let unit = index_info.unit.clone();
+        let precision = self
+            .program
+            .units
+            .get(&unit)
+            .map(|u| u.precision)
+            .unwrap_or(2);
+
+        let cutoff = as_of
+            .or_else(|| index_info.rates.keys().next_back().copied())
+            .ok_or_else(|| QaydError::IndexOutOfRange {
+                index: index_name.to_string(),
+                date: NaiveDate::from_ymd_opt(1970, 1, 1).expect("valid epoch"),
+            })?;
+        let i_t = self.lookup_index(index_name, cutoff)?;
+
+        let mut nominal_net_monetary_position = Decimal::ZERO;
+        let mut restated_net_monetary_position = Decimal::ZERO;
+        let mut nominal_equity_base = Decimal::ZERO;
+        let mut restated_equity_baseline = Decimal::ZERO;
+
+        for entry in &self.program.entries {
+            if !matches!(entry.kind, EntryKind::Transaction | EntryKind::Adjustment) {
+                continue;
+            }
+            if !entry_included(entry, Some(cutoff), mode, false) {
+                continue;
+            }
+
+            for p in &entry.postings {
+                if p.unit != unit {
+                    continue;
+                }
+                let Some(acc) = self.program.accounts.get(&p.account) else {
+                    continue;
+                };
+                if acc.kind != AccountKind::Stock {
+                    continue;
+                }
+
+                match acc.monetary_class {
+                    Some(MonetaryClass::Monetary) => {
+                        let i_d = self.lookup_index(index_name, entry.effective)?;
+                        let m = match p.side {
+                            Side::Debit => p.amount,
+                            Side::Credit => -p.amount,
+                        };
+                        nominal_net_monetary_position += m;
+                        restated_net_monetary_position += restate_amount(m, i_t, i_d);
+                    }
+                    Some(MonetaryClass::NonMonetary) if acc.normal_side == Some(Side::Credit) => {
+                        let i_d = self.lookup_index(index_name, entry.effective)?;
+                        let eq_delta = match p.side {
+                            Side::Credit => p.amount,
+                            Side::Debit => -p.amount,
+                        };
+                        nominal_equity_base += eq_delta;
+                        restated_equity_baseline += restate_amount(eq_delta, i_t, i_d);
+                    }
+                    _ => {}
+                }
+            }
+        }
+
+        let mut nominal_net_income = Decimal::ZERO;
+        let mut restated_operating_profit = Decimal::ZERO;
+
+        for (eff_date, p) in self.active_period_flow_postings(Some(cutoff), mode) {
+            if p.unit != unit {
+                continue;
+            }
+            let i_d = self.lookup_index(index_name, eff_date)?;
+            let flow_delta = match p.side {
+                Side::Credit => p.amount,
+                Side::Debit => -p.amount,
+            };
+            nominal_net_income += flow_delta;
+            restated_operating_profit += restate_amount(flow_delta, i_t, i_d);
+        }
+
+        let net_monetary_gain_loss = nominal_net_monetary_position - restated_net_monetary_position;
+        let real_comprehensive_profit = restated_operating_profit + net_monetary_gain_loss;
+        let capital_maintenance_gap = restated_equity_baseline - nominal_equity_base;
+
+        let nominal_net_income_r = round_unit(nominal_net_income, precision);
+        let real_comprehensive_profit_r = round_unit(real_comprehensive_profit, precision);
+        let silent_capital_erosion =
+            nominal_net_income_r > Decimal::ZERO && real_comprehensive_profit_r < Decimal::ZERO;
+
+        Ok(InflationReport {
+            index: index_name.to_string(),
+            unit,
+            as_of: cutoff,
+            cutoff_index_rate: round_unit(i_t, precision),
+            nominal_net_monetary_position: round_unit(nominal_net_monetary_position, precision),
+            restated_net_monetary_position: round_unit(restated_net_monetary_position, precision),
+            net_monetary_gain_loss: round_unit(net_monetary_gain_loss, precision),
+            nominal_net_income: nominal_net_income_r,
+            restated_operating_profit: round_unit(restated_operating_profit, precision),
+            real_comprehensive_profit: real_comprehensive_profit_r,
+            nominal_equity_base: round_unit(nominal_equity_base, precision),
+            restated_equity_baseline: round_unit(restated_equity_baseline, precision),
+            capital_maintenance_gap: round_unit(capital_maintenance_gap, precision),
+            silent_capital_erosion,
+        })
     }
 
     fn accumulate(
@@ -336,6 +657,20 @@ impl Ledger {
 
         totals
     }
+}
+
+fn restate_amount(amount: Decimal, i_t: Decimal, i_d: Decimal) -> Decimal {
+    amount
+        .checked_mul(i_t)
+        .map(|product| product / i_d)
+        .unwrap_or_else(|| amount * (i_t / i_d))
+}
+
+fn round_unit(value: Decimal, precision: u32) -> Decimal {
+    with_min_scale(
+        value.round_dp_with_strategy(precision, RoundingStrategy::MidpointNearestEven),
+        precision,
+    )
 }
 
 fn entry_included(

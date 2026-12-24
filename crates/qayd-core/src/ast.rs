@@ -13,6 +13,9 @@ pub struct Program {
 pub enum Statement {
     UnitDecl(UnitDecl),
     AccountDecl(AccountDecl),
+    CostCenterDecl(CostCenterDecl),
+    IndexDecl(IndexDecl),
+    IndexRate(IndexRateStmt),
     Transaction(TxStmt),
     Adjust(TxStmt),
     Close(CloseStmt),
@@ -44,7 +47,51 @@ impl fmt::Display for UnitKind {
     }
 }
 
-/// Account declaration: `account Asset:Cash_USD : Stock<USD> normal debit;`
+/// Cost center declaration: `cost_center Bakery;`
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CostCenterDecl {
+    pub name: Spanned<String>,
+    pub span: Span,
+}
+
+/// Inflation index declaration: `index CPI for USD;`
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct IndexDecl {
+    pub name: Spanned<String>,
+    pub unit: Spanned<String>,
+    pub span: Span,
+}
+
+/// Inflation index observation: `index_rate CPI 2026-01-01 100.00;`
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct IndexRateStmt {
+    pub index: Spanned<String>,
+    pub date: Spanned<String>,
+    pub raw_rate: String,
+    pub rate_span: Span,
+    pub span: Span,
+}
+
+/// Optional account constraint or monetary classification modifier.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AccountModifier {
+    NonNegative,
+    Monetary,
+    NonMonetary,
+}
+
+impl fmt::Display for AccountModifier {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NonNegative => write!(f, "non_negative"),
+            Self::Monetary => write!(f, "monetary"),
+            Self::NonMonetary => write!(f, "non_monetary"),
+        }
+    }
+}
+
+/// Account declaration: `account Asset:Cash_USD : Stock<USD> normal debit monetary non_negative;`
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AccountDecl {
     pub path: Spanned<String>,
@@ -55,8 +102,16 @@ pub struct AccountDecl {
 /// Account classification type.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum AccountType {
-    Stock { unit: Spanned<String>, normal: Side },
-    Flow { unit: Spanned<String>, normal: Side },
+    Stock {
+        unit: Spanned<String>,
+        normal: Side,
+        modifiers: Vec<Spanned<AccountModifier>>,
+    },
+    Flow {
+        unit: Spanned<String>,
+        normal: Side,
+        modifiers: Vec<Spanned<AccountModifier>>,
+    },
     Clearing,
 }
 
@@ -94,6 +149,7 @@ pub enum Posting {
         side: Side,
         account: Spanned<String>,
         amount: Amount,
+        cost_center: Option<Spanned<String>>,
         span: Span,
     },
     Exchange {

@@ -334,7 +334,7 @@ dependencies = [
 
 [[package]]
 name = "qayd-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "chrono",
  "clap",
@@ -346,7 +346,7 @@ dependencies = [
 
 [[package]]
 name = "qayd-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "chrono",
  "rust_decimal",
@@ -357,12 +357,13 @@ dependencies = [
 
 [[package]]
 name = "qayd-wasm"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "chrono",
  "qayd-core",
  "serde",
  "serde-wasm-bindgen",
+ "serde_json",
  "wasm-bindgen",
 ]
 

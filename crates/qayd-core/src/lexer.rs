@@ -21,6 +21,13 @@ pub enum TokenKind {
     KwClose,
     KwPeriod,
     KwInto,
+    KwCostCenter,
+    KwIndex,
+    KwFor,
+    KwIndexRate,
+    KwNonNegative,
+    KwMonetary,
+    KwNonMonetary,
 
     // Type constructor keywords
     KwStock,
@@ -31,6 +38,7 @@ pub enum TokenKind {
     Colon,
     Semicolon,
     Comma,
+    At,
     LParen,
     RParen,
     LBrace,
@@ -69,12 +77,20 @@ impl TokenKind {
             Self::KwClose => "`close`".to_string(),
             Self::KwPeriod => "`period`".to_string(),
             Self::KwInto => "`into`".to_string(),
+            Self::KwCostCenter => "`cost_center`".to_string(),
+            Self::KwIndex => "`index`".to_string(),
+            Self::KwFor => "`for`".to_string(),
+            Self::KwIndexRate => "`index_rate`".to_string(),
+            Self::KwNonNegative => "`non_negative`".to_string(),
+            Self::KwMonetary => "`monetary`".to_string(),
+            Self::KwNonMonetary => "`non_monetary`".to_string(),
             Self::KwStock => "`Stock`".to_string(),
             Self::KwFlow => "`Flow`".to_string(),
             Self::KwClearing => "`Clearing`".to_string(),
             Self::Colon => "`:`".to_string(),
             Self::Semicolon => "`;`".to_string(),
             Self::Comma => "`,`".to_string(),
+            Self::At => "`@`".to_string(),
             Self::LParen => "`(`".to_string(),
             Self::RParen => "`)`".to_string(),
             Self::LBrace => "`{`".to_string(),
@@ -147,6 +163,10 @@ impl<'a> Lexer<'a> {
                 ',' => {
                     self.advance();
                     tokens.push(Token::new(TokenKind::Comma, Span::new(start, self.pos)));
+                }
+                '@' => {
+                    self.advance();
+                    tokens.push(Token::new(TokenKind::At, Span::new(start, self.pos)));
                 }
                 '(' => {
                     self.advance();
@@ -421,6 +441,13 @@ impl<'a> Lexer<'a> {
             "close" => TokenKind::KwClose,
             "period" => TokenKind::KwPeriod,
             "into" => TokenKind::KwInto,
+            "cost_center" => TokenKind::KwCostCenter,
+            "index" => TokenKind::KwIndex,
+            "for" => TokenKind::KwFor,
+            "index_rate" => TokenKind::KwIndexRate,
+            "non_negative" => TokenKind::KwNonNegative,
+            "monetary" => TokenKind::KwMonetary,
+            "non_monetary" => TokenKind::KwNonMonetary,
             "Stock" => TokenKind::KwStock,
             "Flow" => TokenKind::KwFlow,
             "Clearing" => TokenKind::KwClearing,

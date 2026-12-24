@@ -12,3 +12,6 @@ chrono.workspace = true
 serde.workspace = true
 wasm-bindgen.workspace = true
 serde-wasm-bindgen.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

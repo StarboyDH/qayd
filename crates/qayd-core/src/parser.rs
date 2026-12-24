@@ -1,6 +1,6 @@
 use crate::ast::{
-    AccountDecl, AccountType, Amount, CloseStmt, Posting, Program, Side, Statement, TxStmt,
-    UnitDecl, UnitKind,
+    AccountDecl, AccountModifier, AccountType, Amount, CloseStmt, CostCenterDecl, IndexDecl,
+    IndexRateStmt, Posting, Program, Side, Statement, TxStmt, UnitDecl, UnitKind,
 };
 use crate::error::QaydError;
 use crate::lexer::{Token, TokenKind};
@@ -49,12 +49,17 @@ impl Parser {
         match self.peek_kind() {
             TokenKind::KwUnit => self.parse_unit_decl().map(Statement::UnitDecl),
             TokenKind::KwAccount => self.parse_account_decl().map(Statement::AccountDecl),
+            TokenKind::KwCostCenter => self
+                .parse_cost_center_decl()
+                .map(Statement::CostCenterDecl),
+            TokenKind::KwIndex => self.parse_index_decl().map(Statement::IndexDecl),
+            TokenKind::KwIndexRate => self.parse_index_rate_stmt().map(Statement::IndexRate),
             TokenKind::KwTx => self.parse_tx_stmt().map(Statement::Transaction),
             TokenKind::KwAdjust => self.parse_tx_stmt().map(Statement::Adjust),
             TokenKind::KwClose => self.parse_close_stmt().map(Statement::Close),
             other => Err(QaydError::ParseError {
                 message: format!(
-                    "expected statement (`unit`, `account`, `tx`, `adjust`, or `close`), found {}",
+                    "expected statement (`unit`, `account`, `cost_center`, `index`, `index_rate`, `tx`, `adjust`, or `close`), found {}",
                     other.describe()
                 ),
                 span: self.peek().span,
@@ -95,6 +100,44 @@ impl Parser {
         })
     }
 
+    fn parse_cost_center_decl(&mut self) -> Result<CostCenterDecl, QaydError> {
+        let start = self.advance().span;
+        let name = self.expect_ident("cost center identifier")?;
+        let semi = self.expect_simple(&TokenKind::Semicolon, "`;`")?;
+        Ok(CostCenterDecl {
+            name,
+            span: start.merge(semi.span),
+        })
+    }
+
+    fn parse_index_decl(&mut self) -> Result<IndexDecl, QaydError> {
+        let start = self.advance().span;
+        let name = self.parse_unit_id()?;
+        self.expect_simple(&TokenKind::KwFor, "`for`")?;
+        let unit = self.parse_unit_id()?;
+        let semi = self.expect_simple(&TokenKind::Semicolon, "`;`")?;
+        Ok(IndexDecl {
+            name,
+            unit,
+            span: start.merge(semi.span),
+        })
+    }
+
+    fn parse_index_rate_stmt(&mut self) -> Result<IndexRateStmt, QaydError> {
+        let start = self.advance().span;
+        let index = self.parse_unit_id()?;
+        let date = self.expect_date()?;
+        let (raw_rate, rate_span) = self.parse_signed_decimal()?;
+        let semi = self.expect_simple(&TokenKind::Semicolon, "`;`")?;
+        Ok(IndexRateStmt {
+            index,
+            date,
+            raw_rate,
+            rate_span,
+            span: start.merge(semi.span),
+        })
+    }
+
     fn parse_account_decl(&mut self) -> Result<AccountDecl, QaydError> {
         let start = self.advance().span;
         let path = self.parse_account_path()?;
@@ -118,7 +161,12 @@ impl Parser {
                 self.expect_simple(&TokenKind::RAngle, "`>`")?;
                 self.expect_simple(&TokenKind::KwNormal, "`normal`")?;
                 let normal = self.parse_side()?;
-                Ok(AccountType::Stock { unit, normal })
+                let modifiers = self.parse_account_modifiers();
+                Ok(AccountType::Stock {
+                    unit,
+                    normal,
+                    modifiers,
+                })
             }
             TokenKind::KwFlow => {
                 self.expect_simple(&TokenKind::LAngle, "`<`")?;
@@ -126,7 +174,12 @@ impl Parser {
                 self.expect_simple(&TokenKind::RAngle, "`>`")?;
                 self.expect_simple(&TokenKind::KwNormal, "`normal`")?;
                 let normal = self.parse_side()?;
-                Ok(AccountType::Flow { unit, normal })
+                let modifiers = self.parse_account_modifiers();
+                Ok(AccountType::Flow {
+                    unit,
+                    normal,
+                    modifiers,
+                })
             }
             TokenKind::KwClearing => Ok(AccountType::Clearing),
             other => Err(QaydError::ParseError {
@@ -137,6 +190,21 @@ impl Parser {
                 span: tok.span,
             }),
         }
+    }
+
+    fn parse_account_modifiers(&mut self) -> Vec<Spanned<AccountModifier>> {
+        let mut modifiers = Vec::new();
+        loop {
+            let modifier = match self.peek_kind() {
+                TokenKind::KwNonNegative => AccountModifier::NonNegative,
+                TokenKind::KwMonetary => AccountModifier::Monetary,
+                TokenKind::KwNonMonetary => AccountModifier::NonMonetary,
+                _ => break,
+            };
+            let tok = self.advance();
+            modifiers.push(Spanned::new(modifier, tok.span));
+        }
+        modifiers
     }
 
     fn parse_side(&mut self) -> Result<Side, QaydError> {
@@ -186,11 +254,18 @@ impl Parser {
                 };
                 let account = self.parse_account_path()?;
                 let amount = self.parse_amount()?;
+                let cost_center = if matches!(self.peek_kind(), TokenKind::At) {
+                    self.advance();
+                    Some(self.expect_ident("cost center identifier")?)
+                } else {
+                    None
+                };
                 let semi = self.expect_simple(&TokenKind::Semicolon, "`;`")?;
                 Ok(Posting::Direct {
                     side,
                     account,
                     amount,
+                    cost_center,
                     span: side_tok.span.merge(semi.span),
                 })
             }
@@ -243,7 +318,7 @@ impl Parser {
         })
     }
 
-    fn parse_amount(&mut self) -> Result<Amount, QaydError> {
+    fn parse_signed_decimal(&mut self) -> Result<(String, crate::span::Span), QaydError> {
         let mut raw_value = String::new();
         let value_start = self.peek().span;
         let has_minus = if matches!(self.peek_kind(), TokenKind::Minus) {
@@ -259,7 +334,7 @@ impl Parser {
             TokenKind::Number(s) => s,
             other => {
                 return Err(QaydError::ParseError {
-                    message: format!("expected decimal amount, found {}", other.describe()),
+                    message: format!("expected decimal literal, found {}", other.describe()),
                     span: num_tok.span,
                 });
             }
@@ -270,7 +345,11 @@ impl Parser {
         } else {
             num_tok.span
         };
+        Ok((raw_value, value_span))
+    }
 
+    fn parse_amount(&mut self) -> Result<Amount, QaydError> {
+        let (raw_value, value_span) = self.parse_signed_decimal()?;
         let unit = self.parse_unit_id()?;
         let span = value_span.merge(unit.span);
         Ok(Amount {
@@ -413,6 +492,9 @@ impl Parser {
                 }
                 TokenKind::KwUnit
                 | TokenKind::KwAccount
+                | TokenKind::KwCostCenter
+                | TokenKind::KwIndex
+                | TokenKind::KwIndexRate
                 | TokenKind::KwTx
                 | TokenKind::KwAdjust
                 | TokenKind::KwClose => return,

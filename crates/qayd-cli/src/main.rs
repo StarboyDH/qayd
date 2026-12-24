@@ -1,7 +1,8 @@
 use chrono::NaiveDate;
 use clap::{Parser, Subcommand, ValueEnum};
 use qayd_core::{
-    compile, evaluate, AccountBalance, FinancialStatements, QaydError, QueryMode, TrialBalance,
+    compile, evaluate, AccountBalance, FinancialStatements, QaydError, QueryMode, ReportOptions,
+    TrialBalance,
 };
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -11,7 +12,7 @@ use std::process::ExitCode;
 #[command(
     name = "qayd",
     version,
-    about = "Qayd v0.1 accounting compiler and bi-temporal ledger CLI"
+    about = "Qayd v0.2 accounting compiler and bi-temporal ledger CLI"
 )]
 struct Cli {
     #[command(subcommand)]
@@ -52,6 +53,12 @@ enum Commands {
         /// Output format
         #[arg(long, value_enum, default_value_t = FormatArg::Table)]
         format: FormatArg,
+        /// Include active-period Income Statement breakdown by cost center
+        #[arg(long = "by-cost-center")]
+        by_cost_center: bool,
+        /// Run Constant Purchasing Power (CPP) inflation audit using the named index
+        #[arg(long = "inflation-index")]
+        inflation_index: Option<String>,
     },
 }
 
@@ -92,10 +99,12 @@ fn run(cli: Cli) -> Result<(), ()> {
                 Ok(program) => {
                     let s = program.stats;
                     println!(
-                        "OK {} ({} units, {} accounts, {} transactions, {} adjustments, {} closes)",
+                        "OK {} ({} units, {} accounts, {} cost centers, {} indexes, {} transactions, {} adjustments, {} closes)",
                         file.display(),
                         s.units,
                         s.accounts,
+                        s.cost_centers,
+                        s.indexes,
                         s.transactions,
                         s.adjustments,
                         s.closes
@@ -137,18 +146,35 @@ fn run(cli: Cli) -> Result<(), ()> {
             as_of,
             mode,
             format,
+            by_cost_center,
+            inflation_index,
         } => {
             let source = read_source(&file)?;
             let parsed_date = parse_as_of(as_of.as_deref())?;
             match compile(&source) {
                 Ok(program) => {
                     let ledger = evaluate(&program);
-                    let fs_report = ledger.financial_statements(parsed_date, mode.into());
-                    match format {
-                        FormatArg::Table => print_financial_statements_table(&fs_report),
-                        FormatArg::Json => print_json(&fs_report)?,
+                    let options = ReportOptions {
+                        by_cost_center,
+                        inflation_index: inflation_index.as_deref(),
+                    };
+                    match ledger.financial_statements_with_options(
+                        parsed_date,
+                        mode.into(),
+                        options,
+                    ) {
+                        Ok(fs_report) => {
+                            match format {
+                                FormatArg::Table => print_financial_statements_table(&fs_report),
+                                FormatArg::Json => print_json(&fs_report)?,
+                            }
+                            Ok(())
+                        }
+                        Err(err) => {
+                            print_diagnostics(&file, &source, &[err]);
+                            Err(())
+                        }
                     }
-                    Ok(())
                 }
                 Err(errors) => {
                     print_diagnostics(&file, &source, &errors);
@@ -192,31 +218,35 @@ fn print_json<T: serde::Serialize>(value: &T) -> Result<(), ()> {
 fn print_diagnostics(path: &Path, source: &str, errors: &[QaydError]) {
     let lines: Vec<&str> = source.lines().collect();
     for err in errors {
-        let span = err.span();
-        eprintln!(
-            "error[{}]: {} ({}:{}:{})",
-            err.kind_name(),
-            err,
-            path.display(),
-            span.start.line,
-            span.start.column
-        );
-        if span.start.line > 0 {
-            if let Some(line_text) = lines.get(span.start.line - 1) {
-                let gutter = format!("{}", span.start.line);
-                let pad = " ".repeat(gutter.len());
-                let col_pad = " ".repeat(span.start.column.saturating_sub(1));
-                let caret_len =
-                    if span.start.line == span.end.line && span.end.column > span.start.column {
+        if let Some(span) = err.span() {
+            eprintln!(
+                "error[{}]: {} ({}:{}:{})",
+                err.kind_name(),
+                err,
+                path.display(),
+                span.start.line,
+                span.start.column
+            );
+            if span.start.line > 0 {
+                if let Some(line_text) = lines.get(span.start.line - 1) {
+                    let gutter = format!("{}", span.start.line);
+                    let pad = " ".repeat(gutter.len());
+                    let col_pad = " ".repeat(span.start.column.saturating_sub(1));
+                    let caret_len = if span.start.line == span.end.line
+                        && span.end.column > span.start.column
+                    {
                         span.end.column - span.start.column
                     } else {
                         1
                     };
-                let carets = "^".repeat(caret_len);
-                eprintln!("  {pad} |");
-                eprintln!("  {gutter} | {line_text}");
-                eprintln!("  {pad} | {col_pad}{carets}");
+                    let carets = "^".repeat(caret_len);
+                    eprintln!("  {pad} |");
+                    eprintln!("  {gutter} | {line_text}");
+                    eprintln!("  {pad} | {col_pad}{carets}");
+                }
             }
+        } else {
+            eprintln!("error[{}]: {} ({})", err.kind_name(), err, path.display());
         }
     }
     eprintln!(
@@ -314,6 +344,70 @@ fn print_financial_statements_table(fs_report: &FinancialStatements) {
         println!(
             "  Revenue: {} | Expenses: {} | Net Income: {}",
             is.total_revenue, is.total_expenses, is.net_income
+        );
+        println!();
+    }
+
+    if let Some(centers) = &fs_report.cost_center_report {
+        println!("--- COST CENTER INCOME BREAKDOWN ---");
+        println!(
+            "{:<8} {:<20} {:>14} {:>14} {:>14}",
+            "Unit", "Cost Center", "Revenues", "Expenses", "Net Income"
+        );
+        println!("{}", "-".repeat(74));
+        for row in centers {
+            println!(
+                "{:<8} {:<20} {:>14} {:>14} {:>14}",
+                row.unit, row.cost_center, row.revenues, row.expenses, row.net_income
+            );
+        }
+        println!();
+    }
+
+    if let Some(inf) = &fs_report.inflation_report {
+        println!(
+            "--- CPP INFLATION & CAPITAL EROSION AUDIT (Index: {}, Unit: {}, As Of: {}, Rate: {}) ---",
+            inf.index, inf.unit, inf.as_of, inf.cutoff_index_rate
+        );
+        println!(
+            "  Nominal Net Monetary Position:  {:>14}",
+            inf.nominal_net_monetary_position
+        );
+        println!(
+            "  Restated Net Monetary Position: {:>14}",
+            inf.restated_net_monetary_position
+        );
+        println!(
+            "  Net Monetary Gain / (Loss):     {:>14}",
+            inf.net_monetary_gain_loss
+        );
+        println!(
+            "  Nominal Net Income:             {:>14}",
+            inf.nominal_net_income
+        );
+        println!(
+            "  Restated Operating Profit:      {:>14}",
+            inf.restated_operating_profit
+        );
+        println!(
+            "  Real Comprehensive Profit:      {:>14}",
+            inf.real_comprehensive_profit
+        );
+        println!(
+            "  Nominal Equity Base:            {:>14}",
+            inf.nominal_equity_base
+        );
+        println!(
+            "  Restated Equity Baseline:       {:>14}",
+            inf.restated_equity_baseline
+        );
+        println!(
+            "  Capital Maintenance Gap:        {:>14}",
+            inf.capital_maintenance_gap
+        );
+        println!(
+            "  Silent Capital Erosion:         {:>14}",
+            inf.silent_capital_erosion
         );
         println!();
     }

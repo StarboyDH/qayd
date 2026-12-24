@@ -4,7 +4,7 @@ use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-/// Structured compile-time error emitted by the Qayd lexer, parser, or static checker.
+/// Structured compile-time or query-time error emitted by Qayd.
 #[derive(Debug, Clone, PartialEq, Eq, Error, Serialize, Deserialize)]
 #[serde(tag = "kind")]
 pub enum QaydError {
@@ -139,11 +139,82 @@ pub enum QaydError {
         balance: Decimal,
         span: Span,
     },
+
+    #[error(
+        "[{span}] modifier `{modifier}` is only valid on Stock accounts (invalid on `{account}`)"
+    )]
+    InvalidAccountModifier {
+        account: String,
+        modifier: String,
+        span: Span,
+    },
+
+    #[error("[{span}] duplicate modifier `{modifier}` on account `{account}` (previously specified at {previous_span})")]
+    DuplicateAccountModifier {
+        account: String,
+        modifier: String,
+        span: Span,
+        previous_span: Box<Span>,
+    },
+
+    #[error("[{span}] account `{account}` cannot be declared both `monetary` and `non_monetary`")]
+    ConflictingAccountModifiers { account: String, span: Span },
+
+    #[error("[{span}] non_negative constraint violated on account `{account}` on {date}: end-of-day balance is {balance}")]
+    NegativeBalanceViolation {
+        account: String,
+        date: NaiveDate,
+        #[serde(with = "rust_decimal::serde::str")]
+        balance: Decimal,
+        span: Span,
+    },
+
+    #[error("[{span}] duplicate cost center `{name}` (previously declared at {previous_span})")]
+    DuplicateCostCenter {
+        name: String,
+        span: Span,
+        previous_span: Span,
+    },
+
+    #[error("[{span}] undefined cost center `{name}`")]
+    UndefinedCostCenter { name: String, span: Span },
+
+    #[error("[{span}] duplicate index `{index}` (previously declared at {previous_span})")]
+    DuplicateIndex {
+        index: String,
+        span: Span,
+        previous_span: Span,
+    },
+
+    #[error("undefined index `{index}`")]
+    UndefinedIndex {
+        index: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        span: Option<Span>,
+    },
+
+    #[error("[{span}] index rate `{rate}` for `{index}` must be strictly positive")]
+    NonPositiveIndexRate {
+        index: String,
+        rate: String,
+        span: Span,
+    },
+
+    #[error("[{span}] duplicate index rate for `{index}` on {date} (previously declared at {previous_span})")]
+    DuplicateIndexRate {
+        index: String,
+        date: NaiveDate,
+        span: Span,
+        previous_span: Span,
+    },
+
+    #[error("index `{index}` has no rate covering date {date} (extrapolation is forbidden)")]
+    IndexOutOfRange { index: String, date: NaiveDate },
 }
 
 impl QaydError {
-    /// Returns the source span associated with this error.
-    pub const fn span(&self) -> Span {
+    /// Returns the source span associated with this error, if applicable.
+    pub const fn span(&self) -> Option<Span> {
         match self {
             Self::LexError { span, .. }
             | Self::ParseError { span, .. }
@@ -167,7 +238,18 @@ impl QaydError {
             | Self::InvalidCloseOrder { span, .. }
             | Self::InvalidCloseRecordDate { span, .. }
             | Self::InvalidCloseTarget { span, .. }
-            | Self::MissingCloseTargetForUnit { span, .. } => *span,
+            | Self::MissingCloseTargetForUnit { span, .. }
+            | Self::InvalidAccountModifier { span, .. }
+            | Self::DuplicateAccountModifier { span, .. }
+            | Self::ConflictingAccountModifiers { span, .. }
+            | Self::NegativeBalanceViolation { span, .. }
+            | Self::DuplicateCostCenter { span, .. }
+            | Self::UndefinedCostCenter { span, .. }
+            | Self::DuplicateIndex { span, .. }
+            | Self::NonPositiveIndexRate { span, .. }
+            | Self::DuplicateIndexRate { span, .. } => Some(*span),
+            Self::UndefinedIndex { span, .. } => *span,
+            Self::IndexOutOfRange { .. } => None,
         }
     }
 
@@ -197,6 +279,17 @@ impl QaydError {
             Self::InvalidCloseRecordDate { .. } => "InvalidCloseRecordDate",
             Self::InvalidCloseTarget { .. } => "InvalidCloseTarget",
             Self::MissingCloseTargetForUnit { .. } => "MissingCloseTargetForUnit",
+            Self::InvalidAccountModifier { .. } => "InvalidAccountModifier",
+            Self::DuplicateAccountModifier { .. } => "DuplicateAccountModifier",
+            Self::ConflictingAccountModifiers { .. } => "ConflictingAccountModifiers",
+            Self::NegativeBalanceViolation { .. } => "NegativeBalanceViolation",
+            Self::DuplicateCostCenter { .. } => "DuplicateCostCenter",
+            Self::UndefinedCostCenter { .. } => "UndefinedCostCenter",
+            Self::DuplicateIndex { .. } => "DuplicateIndex",
+            Self::UndefinedIndex { .. } => "UndefinedIndex",
+            Self::NonPositiveIndexRate { .. } => "NonPositiveIndexRate",
+            Self::DuplicateIndexRate { .. } => "DuplicateIndexRate",
+            Self::IndexOutOfRange { .. } => "IndexOutOfRange",
         }
     }
 }

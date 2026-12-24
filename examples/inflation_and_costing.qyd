@@ -1,0 +1,41 @@
+// Qayd v0.2 Showcase: Non-negative constraints, Cost Centers, and CPP Inflation Accounting
+
+unit USD : currency(2);
+
+cost_center Bakery;
+cost_center Packaging;
+
+index CPI for USD;
+index_rate CPI 2026-01-01 100.00;
+index_rate CPI 2026-01-31 110.00;
+
+// Cash is monetary (loses purchasing power during inflation) and strictly non-negative.
+account Asset:Cash_USD     : Stock<USD> normal debit  monetary non_negative;
+// Equity capital is non-monetary (sets the purchasing-power maintenance baseline).
+account Equity:Capital_USD : Stock<USD> normal credit non_monetary;
+
+account Revenue:Sales_USD    : Flow<USD> normal credit;
+account Expense:Supplies_USD : Flow<USD> normal debit;
+account Expense:Rent_USD     : Flow<USD> normal debit;
+
+// 2026-01-01 (CPI = 100.00): Capital injection
+tx "Initial capital injection" effective 2026-01-01 recorded 2026-01-01 {
+    debit  Asset:Cash_USD     10000.00 USD;
+    credit Equity:Capital_USD 10000.00 USD;
+}
+
+// 2026-01-16 (CPI = 105.00 via exact linear interpolation): Departmental sales
+tx "Mid-month departmental sales" effective 2026-01-16 recorded 2026-01-16 {
+    debit  Asset:Cash_USD    1050.00 USD;
+    credit Revenue:Sales_USD  630.00 USD @Bakery;
+    credit Revenue:Sales_USD  420.00 USD @Packaging;
+}
+
+// 2026-01-31 (CPI = 110.00): Allocated packaging supplies + unallocated rent
+// Result: +800.00 nominal net income, -1050.00 monetary loss, -200.00 real comprehensive profit
+// (silent capital erosion = true, capital maintenance gap = 1000.00 USD).
+tx "Month-end operating expenses" effective 2026-01-31 recorded 2026-01-31 {
+    debit  Expense:Supplies_USD 150.00 USD @Packaging;
+    debit  Expense:Rent_USD     100.00 USD;
+    credit Asset:Cash_USD       250.00 USD;
+}
