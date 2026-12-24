@@ -1,0 +1,14 @@
+[package]
+name = "qayd-wasm"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+qayd-core = { path = "../qayd-core" }
+chrono.workspace = true
+serde.workspace = true
+wasm-bindgen.workspace = true
+serde-wasm-bindgen.workspace = true

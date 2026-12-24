@@ -1,0 +1,16 @@
+[package]
+name = "qayd-cli"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "qayd"
+path = "src/main.rs"
+
+[dependencies]
+qayd-core = { path = "../qayd-core" }
+clap.workspace = true
+chrono.workspace = true
+rust_decimal.workspace = true
+serde.workspace = true
+serde_json.workspace = true

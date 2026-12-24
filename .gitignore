@@ -1,0 +1,16 @@
+# Build artifacts
+/target
+**/*.rs.bk
+*.pdb
+
+# Keep Cargo.lock tracked because this workspace ships the qayd-cli binary
+
+# Editor & OS files
+*.swp
+*.swo
+*~
+.DS_Store
+
+# WASM / JS build outputs
+pkg/
+node_modules/
