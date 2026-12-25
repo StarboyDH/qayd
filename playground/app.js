@@ -269,6 +269,39 @@ function renderGuideModal() {
   rulesCard.append(el('h3', 'guide-rules-title', content.rulesHeading), rulesList);
   nodes.push(rulesCard);
 
+  if (content.advanced) {
+    const details = el('details', 'guide-advanced');
+    const summary = el('summary', 'guide-advanced-summary');
+    const chevron = el('span', 'guide-advanced-chevron', '▸');
+    chevron.setAttribute('aria-hidden', 'true');
+    summary.append(
+      chevron,
+      el('span', 'guide-advanced-summary-text', content.advanced.summary),
+    );
+    if (content.advanced.hint) {
+      summary.append(el('span', 'guide-advanced-badge', content.advanced.hint));
+    }
+
+    const list = el('div', 'guide-advanced-list');
+    for (const item of content.advanced.items) {
+      const card = el('article', 'guide-advanced-item');
+      const pre = el('pre', 'guide-code');
+      pre.setAttribute('dir', 'ltr');
+      const code = document.createElement('code');
+      code.textContent = item.code;
+      pre.append(code);
+      card.append(
+        el('h4', 'guide-advanced-item-title', item.title),
+        el('p', 'guide-step-body', item.body),
+        pre,
+      );
+      list.append(card);
+    }
+
+    details.append(summary, list);
+    nodes.push(details);
+  }
+
   els.guideDialogBody.replaceChildren(...nodes);
 }
 

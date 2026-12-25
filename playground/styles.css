@@ -73,6 +73,8 @@
   span,
   a,
   dialog,
+  details,
+  summary,
   pre,
   code {
     box-sizing: border-box;
@@ -118,7 +120,7 @@
     color: inherit;
   }
 
-  :where(a:any-link, button, input, select, textarea, [tabindex="0"]):focus-visible {
+  :where(a:any-link, button, input, select, textarea, summary, [tabindex="0"]):focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
   }
@@ -1372,6 +1374,102 @@
     font-size: 0.875rem;
     color: var(--text-primary);
     line-height: 1.5;
+  }
+
+  .guide-advanced {
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-md);
+    background: var(--bg-canvas);
+    overflow: hidden;
+  }
+
+  .guide-advanced-summary {
+    list-style: none;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.8rem 1rem;
+    cursor: pointer;
+    user-select: none;
+    font-size: 0.9375rem;
+    font-weight: 700;
+    color: var(--text-primary);
+    background: var(--bg-elevated);
+    transition: background-color 140ms ease;
+  }
+
+  .guide-advanced-summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .guide-advanced-summary:hover {
+    background: var(--bg-subtle);
+  }
+
+  .guide-advanced[open] > .guide-advanced-summary {
+    border-block-end: 1px solid var(--border-hairline);
+  }
+
+  .guide-advanced-chevron {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    inline-size: 1rem;
+    color: var(--accent-text);
+    font-size: 0.875rem;
+    line-height: 1;
+    flex: none;
+    transition: transform 150ms ease;
+  }
+
+  [dir="rtl"] .guide-advanced-chevron {
+    transform: rotate(180deg);
+  }
+
+  .guide-advanced[open] .guide-advanced-chevron {
+    transform: rotate(90deg);
+  }
+
+  .guide-advanced-summary-text {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+  }
+
+  .guide-advanced-badge {
+    font-family: var(--font-mono);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    padding-block: 0.125rem;
+    padding-inline: 0.5rem;
+    border-radius: 999px;
+    background: var(--bg-surface);
+    color: var(--text-secondary);
+    border: 1px solid var(--border-hairline);
+    flex: none;
+  }
+
+  .guide-advanced-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    padding: 0.9rem 1rem;
+  }
+
+  .guide-advanced-item {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    padding: 0.8rem 0.9rem;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-sm);
+  }
+
+  .guide-advanced-item-title {
+    font-size: 0.875rem;
+    font-weight: 700;
+    color: var(--text-primary);
   }
 
   .guide-dialog-footer {

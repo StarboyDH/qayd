@@ -50,6 +50,60 @@ tx "Initial Capital"
 2. **Positive Amounts & Matching Units:** Every amount must be strictly greater than `0` (`debit` / `credit` governs direction), and postings must match their account's declared unit (no mixing currencies).
 3. **Semicolons (`;`):** End every `unit`, `account`, and posting line inside `{ }` with a semicolon (`;`). Do not place a semicolon after the closing `}` of a `tx` block.
 
+<details>
+<summary><strong>Advanced Operations Cheat Sheet</strong> (Period Close, Adjustments, FX, Cost Centers &amp; Inflation)</summary>
+
+#### Period Closing (`close period`)
+Closes a financial period, zeroes all `Flow` accounts, and rolls net income into one or more `Stock` target accounts (comma-separated for multi-currency). Ends with `;` and locks the period against regular `tx` entries.
+
+```qyd
+close period 2026-01-31
+    recorded 2026-02-01
+    into Equity:Retained;
+```
+
+#### Retroactive Adjustments (`adjust`)
+Amends a previously closed period without silently mutating history (`effective <= closed_date` and `recorded > closed_date`). Any `Flow` delta automatically rolls into that period's closing `Stock` target; no semicolon after `}`, and changes toggle visibly between **As Reported** and **As Restated**.
+
+```qyd
+adjust "Late COGS invoice for Jan"
+    effective 2026-01-28
+    recorded  2026-02-05 {
+        debit  Expense:COGS 300.00 USD;
+        credit Asset:Cash   300.00 USD;
+}
+```
+
+#### Multi-Currency Conversion (`exchange`)
+Converts between two distinct units via a `Clearing` account so every currency stays strictly balanced on its own.
+
+```qyd
+account Trading:FX : Clearing;
+// Inside a tx block:
+exchange 1000.00 USD -> 900.00 EUR via Trading:FX;
+```
+
+#### Cost Centers (`cost_center` & `@Tag`)
+Declare analytical departments upfront and tag postings with `@Name` for per-center profitability.
+
+```qyd
+cost_center Bakery;
+// Inside a tx block:
+debit Expense:Materials 2000.00 USD @Bakery;
+```
+
+#### Inflation & Capital Maintenance (`index`, `index_rate`, `monetary` / `non_monetary`)
+Classify `Stock` accounts and supply dated index readings to detect silent capital erosion under Constant Purchasing Power (CPP).
+
+```qyd
+index CPI for USD;
+index_rate CPI 2026-01-01 100.00;
+index_rate CPI 2026-01-31 110.00;
+account Asset:Cash : Stock<USD> normal debit non_negative monetary;
+```
+
+</details>
+
 ## Why Qayd?
 
 Most accounting systems enforce financial correctness at runtime—inside database triggers, application services, or end-of-month reconciliation scripts. **Qayd** shifts those guarantees into a **static compiler pass** so invalid ledgers fail before execution with exact source spans (line and column numbers).

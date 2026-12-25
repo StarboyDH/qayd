@@ -289,6 +289,37 @@ export const GUIDE_CONTENT = {
         body: 'End every unit, account, and posting line inside { } with a semicolon (;). Do not place a semicolon after the closing } of a tx block.',
       },
     ],
+    advanced: {
+      summary: 'Advanced Operations (Period Close, Adjustments, FX, Cost Centers & Inflation)',
+      hint: '5 optional constructs',
+      items: [
+        {
+          title: 'Period Closing (close period)',
+          body: 'Closes a financial period, zeroes all Flow accounts, and rolls net income into one or more Stock target accounts (comma-separated for multi-currency). Ends with a semicolon (;) and locks the period against regular tx entries.',
+          code: `close period 2026-01-31\n    recorded 2026-02-01\n    into Equity:Retained;`,
+        },
+        {
+          title: 'Retroactive Adjustments (adjust)',
+          body: 'Amends a previously closed period without silently mutating history (effective <= closed_date and recorded > closed_date). Any Flow delta automatically rolls into that period’s closing Stock target; no semicolon after }, and changes toggle visibly between As Reported and As Restated.',
+          code: `adjust "Late COGS invoice for Jan"\n    effective 2026-01-28\n    recorded  2026-02-05 {\n        debit  Expense:COGS 300.00 USD;\n        credit Asset:Cash   300.00 USD;\n}`,
+        },
+        {
+          title: 'Multi-Currency Conversion (exchange)',
+          body: 'Converts between two distinct units via a Clearing account so every currency stays strictly balanced on its own.',
+          code: `account Trading:FX : Clearing;\n// Inside a tx block:\nexchange 1000.00 USD -> 900.00 EUR via Trading:FX;`,
+        },
+        {
+          title: 'Cost Centers (cost_center & @Tag)',
+          body: 'Declare analytical departments upfront and tag postings with @Name for per-center profitability.',
+          code: `cost_center Bakery;\n// Inside a tx block:\ndebit Expense:Materials 2000.00 USD @Bakery;`,
+        },
+        {
+          title: 'Inflation & Capital Maintenance (index, index_rate, monetary / non_monetary)',
+          body: 'Classify Stock accounts and supply dated index readings to detect silent capital erosion under Constant Purchasing Power (CPP).',
+          code: `index CPI for USD;\nindex_rate CPI 2026-01-01 100.00;\nindex_rate CPI 2026-01-31 110.00;\naccount Asset:Cash : Stock<USD> normal debit non_negative monetary;`,
+        },
+      ],
+    },
   },
   ar: {
     title: 'دليل سريع — اكتب أول دفتر بلغة قيد',
@@ -325,6 +356,37 @@ export const GUIDE_CONTENT = {
         body: 'أنهِ كل سطر unit وaccount وكل بند داخل { } بفاصلة منقوطة (;). لا تضع فاصلة منقوطة بعد القوس المغلق } لكتلة tx.',
       },
     ],
+    advanced: {
+      summary: 'عمليات متقدمة (إقفال الفترة، التسويات، الصرف، مراكز التكلفة والتضخم)',
+      hint: '5 تراكيب اختيارية',
+      items: [
+        {
+          title: 'إقفال الفترة المالية (close period)',
+          body: 'يُقفل الفترة المالية ويُصفّر جميع حسابات التدفق (Flow) ويرحّل صافي الدخل إلى حساب رصيد (Stock) واحد أو أكثر (مفصولة بفواصل عند تعدد العملات). ينتهي بفاصلة منقوطة (;) ويمنع تسجيل قيود tx عادية في الفترة المقفلة.',
+          code: `close period 2026-01-31\n    recorded 2026-02-01\n    into Equity:Retained;`,
+        },
+        {
+          title: 'التسويات بأثر رجعي (adjust)',
+          body: 'تُعدّل فترة مقفلة سابقاً دون تعديل صامت للتاريخ (effective <= تاريخ الإقفال وrecorded > تاريخ الإقفال)، ويُرحَّل أي فرق في حسابات Flow تلقائياً إلى حساب إقفال تلك الفترة. لا توضع فاصلة منقوطة بعد }، ويظهر أثرها بوضوح عند التبديل بين «كما أُبلغ عنه» و«بعد إعادة العرض».',
+          code: `adjust "Late COGS invoice for Jan"\n    effective 2026-01-28\n    recorded  2026-02-05 {\n        debit  Expense:COGS 300.00 USD;\n        credit Asset:Cash   300.00 USD;\n}`,
+        },
+        {
+          title: 'تحويل العملات المتعددة (exchange)',
+          body: 'يحوّل بين وحدتين مختلفتين عبر حساب مقاصة (Clearing) بحيث تبقى كل عملة متوازنة تماماً بشكل مستقل.',
+          code: `account Trading:FX : Clearing;\n// Inside a tx block:\nexchange 1000.00 USD -> 900.00 EUR via Trading:FX;`,
+        },
+        {
+          title: 'مراكز التكلفة (cost_center ووسم @Tag)',
+          body: 'عرّف الأقسام التحليلية مسبقاً ثم أضف الوسم @Name على البنود لقياس ربحية كل مركز تكلفة على حدة.',
+          code: `cost_center Bakery;\n// Inside a tx block:\ndebit Expense:Materials 2000.00 USD @Bakery;`,
+        },
+        {
+          title: 'التضخم والمحافظة على رأس المال (index وindex_rate وmonetary / non_monetary)',
+          body: 'صنّف حسابات Stock إلى نقدية (monetary) أو غير نقدية (non_monetary) وأضف قراءات المؤشر لتدقيق القوة الشرائية الثابتة (CPP) وكشف التآكل الصامت لرأس المال.',
+          code: `index CPI for USD;\nindex_rate CPI 2026-01-01 100.00;\nindex_rate CPI 2026-01-31 110.00;\naccount Asset:Cash : Stock<USD> normal debit non_negative monetary;`,
+        },
+      ],
+    },
   },
 };
 
