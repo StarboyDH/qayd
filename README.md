@@ -2,8 +2,11 @@
 
 **A statically typed, declarative accounting programming language written in Rust (`v0.2.0`)**
 
+**Live Interactive Playground (WebAssembly — Zero Backend):** [qayd.derasat-sy.org](https://qayd.derasat-sy.org)
+
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![CI](https://github.com/StarboyDH/qayd/actions/workflows/ci.yml/badge.svg)](https://github.com/StarboyDH/qayd/actions/workflows/ci.yml)
+[![Live Playground](https://img.shields.io/badge/Playground-qayd.derasat--sy.org-22C55E?style=flat)](https://qayd.derasat-sy.org)
 
 ---
 
@@ -91,19 +94,18 @@ qayd/
 
 ## Web Playground
 
-The static, zero-backend **Qayd Web Playground** lives in `playground/` and executes `qayd-wasm` directly inside the browser. It supports live compilation, clickable error-to-line diagnostics, bi-temporal controls (`As Reported` / `As Restated`), cost-center reconciliation, CPP inflation auditing with silent capital erosion alerts, and a bilingual `EN | AR` toggle (keeping the `.qyd` editor strictly LTR).
+**Live Deployment:** [https://qayd.derasat-sy.org](https://qayd.derasat-sy.org)
 
-### Run Locally
-```bash
-python3 -m http.server -d playground 8080
-```
-Then open `http://localhost:8080`.
+Try Qayd directly in the browser with zero backend or installation. The static playground in `playground/` compiles and evaluates ledgers locally via `qayd-wasm` and includes:
 
-### Deploy to Cloudflare Pages (Zero-Build)
-Because release WebAssembly artifacts are pre-compiled and committed under `playground/pkg/`, Cloudflare Pages deploys directly with no Rust toolchain needed:
-- **Framework preset:** `None`
-- **Build command:** *(leave empty)*
-- **Build output directory:** `playground`
+- **Instant client-side compilation via `qayd-wasm`** with clickable error-to-line diagnostics, bi-temporal controls (`As Reported` / `As Restated`), cost-center reconciliation, and CPP inflation auditing.
+- **Bilingual `EN / AR` UI** with full RTL support (while keeping the `.qyd` code editor strictly LTR).
+- **4 interactive presets** — including *Silent Capital Erosion & Cost Centers (v0.2)*, *Multi-Currency & Bi-Temporal Ledger (v0.1)*, *Hidden Negative Cash Violation*, and *Unbalanced & Currency Mismatch*.
+- **URL-hash code sharing** for sharing runnable `.qyd` snippets via link.
+
+### Local Preview & Cloudflare Pages Deployment
+- **Run locally:** `python3 -m http.server -d playground 8080` and open `http://localhost:8080`.
+- **Cloudflare Pages (zero-build):** Pre-compiled release WASM artifacts are committed under `playground/pkg/` — configure **Framework preset:** `None`, **Build command:** *(empty)*, **Build output directory:** `playground`.
 
 ## Usage (CLI)
 
