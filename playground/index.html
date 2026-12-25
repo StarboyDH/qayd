@@ -38,6 +38,13 @@
       </div>
 
       <div class="toolbar-actions">
+        <button type="button" id="guide-btn" class="btn btn-secondary">
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
+          </svg>
+          <span id="guide-btn-label">Quick Guide</span>
+        </button>
+
         <button type="button" id="copy-btn" class="btn btn-secondary">
           <svg aria-hidden="true" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <rect x="9" y="9" width="11" height="11" rx="2" />
@@ -100,9 +107,10 @@
           autocomplete="off"
           autocorrect="off"
           autocapitalize="off"
-          wrap="off"
+          wrap="soft"
           aria-label="Qayd source code editor"
         ></textarea>
+        <div id="editor-mirror" class="editor-mirror" aria-hidden="true"></div>
       </div>
 
       <div id="status-bar" class="status-bar" role="status" aria-live="polite">
@@ -146,10 +154,10 @@
 
       <div id="results-view" class="results-view">
         <div class="tablist" role="tablist" id="output-tablist" aria-label="Ledger output views">
-          <button type="button" role="tab" id="tab-trial-balance" aria-selected="true" data-tab="trial-balance">
+          <button type="button" role="tab" id="tab-trial-balance" aria-selected="false" tabindex="-1" data-tab="trial-balance">
             <span id="tab-label-trial-balance">Trial Balance</span>
           </button>
-          <button type="button" role="tab" id="tab-statements" aria-selected="false" tabindex="-1" data-tab="statements">
+          <button type="button" role="tab" id="tab-statements" aria-selected="true" data-tab="statements">
             <span id="tab-label-statements">Financial Statements</span>
           </button>
           <button type="button" role="tab" id="tab-cost-centers" aria-selected="false" tabindex="-1" data-tab="cost-centers">
@@ -162,10 +170,10 @@
         </div>
 
         <div class="panels-host">
-          <div role="tabpanel" id="panel-trial-balance" aria-labelledby="tab-trial-balance">
+          <div role="tabpanel" id="panel-trial-balance" aria-labelledby="tab-trial-balance" hidden>
             <div id="content-trial-balance" class="panel-content"></div>
           </div>
-          <div role="tabpanel" id="panel-statements" aria-labelledby="tab-statements" hidden>
+          <div role="tabpanel" id="panel-statements" aria-labelledby="tab-statements">
             <div id="content-statements" class="panel-content"></div>
           </div>
           <div role="tabpanel" id="panel-cost-centers" aria-labelledby="tab-cost-centers" hidden>
@@ -187,6 +195,28 @@
       <a href="https://github.com/StarboyDH/qayd/blob/main/LICENSE" target="_blank" rel="noopener noreferrer" id="footer-license">MIT License</a>
     </p>
   </footer>
+
+  <dialog id="guide-dialog" class="guide-dialog" aria-labelledby="guide-dialog-title">
+    <div class="guide-dialog-card">
+      <div class="guide-dialog-header">
+        <div class="guide-dialog-heading-group">
+          <h2 id="guide-dialog-title" class="guide-dialog-title">Quick Guide</h2>
+          <p id="guide-dialog-subtitle" class="guide-dialog-subtitle"></p>
+        </div>
+        <button type="button" id="guide-close-x" class="btn btn-ghost guide-close-icon" aria-label="Close quick guide">
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18 6 6 18" />
+            <path d="m6 6 12 12" />
+          </svg>
+        </button>
+      </div>
+      <div id="guide-dialog-body" class="guide-dialog-body"></div>
+      <div class="guide-dialog-footer">
+        <button type="button" id="guide-load-starter-btn" class="btn btn-primary">Load Starter Example</button>
+        <button type="button" id="guide-close-btn" class="btn btn-secondary">Close</button>
+      </div>
+    </div>
+  </dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 

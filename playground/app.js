@@ -1,6 +1,6 @@
 import init, { run_qayd_with_options } from './pkg/qayd_wasm.js';
-import { formatQaydError, getLabel } from './i18n.js';
-import { PRESETS } from './presets.js';
+import { GUIDE_CONTENT, formatQaydError, getLabel } from './i18n.js';
+import { PRESETS, STARTER_EXAMPLE } from './presets.js';
 
 const STORAGE_LANG_KEY = 'qayd-playground-lang';
 const TAB_IDS = ['trial-balance', 'statements', 'cost-centers', 'inflation'];
@@ -20,6 +20,8 @@ const state = {
   errorHighlightLine: null,
   debounceTimer: null,
   toastTimer: null,
+  lastGutterKey: '',
+  gutterRaf: null,
 };
 
 const els = {
@@ -28,6 +30,8 @@ const els = {
   versionBadge: document.getElementById('version-badge'),
   presetLabel: document.getElementById('preset-label'),
   presetSelect: document.getElementById('preset-select'),
+  guideBtn: document.getElementById('guide-btn'),
+  guideBtnLabel: document.getElementById('guide-btn-label'),
   copyBtn: document.getElementById('copy-btn'),
   copyBtnLabel: document.getElementById('copy-btn-label'),
   shareBtn: document.getElementById('share-btn'),
@@ -43,6 +47,7 @@ const els = {
   cursorPos: document.getElementById('cursor-pos'),
   lineGutter: document.getElementById('line-gutter'),
   editor: document.getElementById('code-editor'),
+  editorMirror: document.getElementById('editor-mirror'),
   statusBadge: document.getElementById('status-badge'),
   statusStats: document.getElementById('status-stats'),
   asOfLabel: document.getElementById('as-of-label'),
@@ -59,6 +64,13 @@ const els = {
   resultsView: document.getElementById('results-view'),
   tablist: document.getElementById('output-tablist'),
   erosionTabDot: document.getElementById('erosion-tab-dot'),
+  guideDialog: document.getElementById('guide-dialog'),
+  guideDialogTitle: document.getElementById('guide-dialog-title'),
+  guideDialogSubtitle: document.getElementById('guide-dialog-subtitle'),
+  guideCloseX: document.getElementById('guide-close-x'),
+  guideDialogBody: document.getElementById('guide-dialog-body'),
+  guideLoadStarterBtn: document.getElementById('guide-load-starter-btn'),
+  guideCloseBtn: document.getElementById('guide-close-btn'),
   footerKernel: document.getElementById('footer-kernel'),
   footerAuthor: document.getElementById('footer-author'),
   footerLicense: document.getElementById('footer-license'),
@@ -163,6 +175,7 @@ function applyLanguage() {
   els.langEn.setAttribute('aria-pressed', String(state.lang === 'en'));
   els.langAr.setAttribute('aria-pressed', String(state.lang === 'ar'));
 
+  els.guideBtnLabel.textContent = t('guideBtn');
   els.copyBtnLabel.textContent = t('copyBtn');
   els.shareBtnLabel.textContent = t('shareBtn');
   els.resetBtnLabel.textContent = t('resetBtn');
@@ -194,20 +207,105 @@ function applyLanguage() {
   els.footerLicense.textContent = t('footerLicense');
 
   populatePresetSelect();
+  renderGuideModal();
   syncIndexOptions(els.editor.value);
   updateCursorReadout();
   renderCurrentState();
+  updateGutter(true);
 }
 
 function populatePresetSelect() {
-  const options = PRESETS.map((preset) => {
+  const options = [];
+  if (state.presetId === 'starter') {
+    const starterOpt = document.createElement('option');
+    starterOpt.value = 'starter';
+    starterOpt.textContent = t('starterPresetLabel');
+    starterOpt.disabled = true;
+    starterOpt.hidden = true;
+    starterOpt.selected = true;
+    options.push(starterOpt);
+  }
+  for (const preset of PRESETS) {
     const opt = document.createElement('option');
     opt.value = preset.id;
     opt.textContent = t(preset.titleKey);
     opt.selected = preset.id === state.presetId;
-    return opt;
-  });
+    options.push(opt);
+  }
   els.presetSelect.replaceChildren(...options);
+}
+
+function renderGuideModal() {
+  const content = GUIDE_CONTENT[state.lang] ?? GUIDE_CONTENT.en;
+  els.guideDialogTitle.textContent = content.title;
+  els.guideDialogSubtitle.textContent = content.subtitle;
+  els.guideCloseX.setAttribute('aria-label', t('guideCloseAria'));
+  els.guideLoadStarterBtn.textContent = t('guideLoadStarterBtn');
+  els.guideCloseBtn.textContent = t('guideCloseBtn');
+
+  const nodes = [];
+  for (const step of content.steps) {
+    const section = el('section', 'guide-step');
+    const pre = el('pre', 'guide-code');
+    pre.setAttribute('dir', 'ltr');
+    const code = document.createElement('code');
+    code.textContent = step.code;
+    pre.append(code);
+    section.append(
+      el('h3', 'guide-step-title', step.heading),
+      el('p', 'guide-step-body', step.body),
+      pre,
+    );
+    nodes.push(section);
+  }
+
+  const rulesCard = el('section', 'guide-rules-card');
+  const rulesList = el('ol', 'guide-rules-list');
+  for (const rule of content.rules) {
+    const li = document.createElement('li');
+    li.append(el('strong', '', `${rule.title}: `), document.createTextNode(rule.body));
+    rulesList.append(li);
+  }
+  rulesCard.append(el('h3', 'guide-rules-title', content.rulesHeading), rulesList);
+  nodes.push(rulesCard);
+
+  els.guideDialogBody.replaceChildren(...nodes);
+}
+
+function openGuideModal() {
+  renderGuideModal();
+  if (!els.guideDialog.open) {
+    els.guideDialog.showModal();
+  }
+}
+
+function closeGuideModal({ restoreFocus = true } = {}) {
+  if (els.guideDialog.open) {
+    els.guideDialog.close();
+  }
+  if (restoreFocus) {
+    els.guideBtn.focus();
+  }
+}
+
+function loadStarterExample() {
+  closeGuideModal({ restoreFocus: false });
+  state.presetId = 'starter';
+  state.asOf = '';
+  state.mode = 'restated';
+  state.byCostCenter = true;
+  state.inflationIndex = '';
+  state.errorHighlightLine = null;
+
+  els.editor.value = STARTER_EXAMPLE;
+  populatePresetSelect();
+  syncControlInputs();
+  updateGutter(true);
+  updateCursorReadout();
+  selectTab('statements');
+  compileNow();
+  showToast(t('starterLoadedToast'));
+  els.editor.focus();
 }
 
 function detectIndexes(source) {
@@ -318,19 +416,50 @@ function updateGutterActiveLine(activeLine) {
   }
 }
 
-function updateGutter() {
-  const lineCount = els.editor.value.split('\n').length;
+function updateGutter(force = false) {
+  const text = els.editor.value;
+  const lines = text.split('\n');
+  const cs = getComputedStyle(els.editor);
+  const padLeft = Number.parseFloat(cs.paddingLeft) || 0;
+  const padRight = Number.parseFloat(cs.paddingRight) || 0;
+  const contentWidth = Math.max(0, els.editor.clientWidth - padLeft - padRight);
+  const key = `${contentWidth.toFixed(2)}|${text}`;
   const { line: activeLine } = getCursorLineCol();
-  const nodes = [];
-  for (let i = 1; i <= lineCount; i += 1) {
+
+  if (!force && key === state.lastGutterKey) {
+    updateGutterActiveLine(activeLine);
+    els.lineGutter.scrollTop = els.editor.scrollTop;
+    return;
+  }
+  state.lastGutterKey = key;
+
+  let heights = null;
+  if (contentWidth > 0 && els.editorMirror) {
+    els.editorMirror.style.width = `${contentWidth}px`;
+    const mirrorNodes = [];
+    for (const line of lines) {
+      const div = document.createElement('div');
+      div.className = 'editor-mirror-line';
+      div.textContent = line.length === 0 ? '\u200b' : line;
+      mirrorNodes.push(div);
+    }
+    els.editorMirror.replaceChildren(...mirrorNodes);
+    heights = mirrorNodes.map((n) => n.getBoundingClientRect().height);
+  }
+
+  const gutterNodes = [];
+  for (let i = 1; i <= lines.length; i += 1) {
     const span = document.createElement('span');
     span.className = 'gutter-line';
     if (i === activeLine) span.classList.add('active');
     if (i === state.errorHighlightLine) span.classList.add('error-highlight');
+    if (heights) {
+      span.style.height = `${heights[i - 1]}px`;
+    }
     span.textContent = String(i);
-    nodes.push(span);
+    gutterNodes.push(span);
   }
-  els.lineGutter.replaceChildren(...nodes);
+  els.lineGutter.replaceChildren(...gutterNodes);
   els.lineGutter.scrollTop = els.editor.scrollTop;
 }
 
@@ -534,7 +663,11 @@ function jumpToSpan(span) {
 
   const computed = getComputedStyle(els.editor);
   const lineHeight = Number.parseFloat(computed.lineHeight) || 21.45;
-  const targetTop = Math.max(0, (startInfo.line - 4) * lineHeight);
+  const padTop = Number.parseFloat(computed.paddingTop) || 0;
+  const gutterLine = els.lineGutter.children[startInfo.line - 1];
+  const targetTop = gutterLine
+    ? Math.max(0, gutterLine.offsetTop - padTop - lineHeight * 3)
+    : Math.max(0, (startInfo.line - 4) * lineHeight);
   els.editor.scrollTop = targetTop;
   els.lineGutter.scrollTop = targetTop;
   updateCursorReadout();
@@ -1050,7 +1183,26 @@ function bindEvents() {
   });
 
   els.resetBtn.addEventListener('click', () => {
-    loadPreset(state.presetId, { announce: true });
+    if (state.presetId === 'starter') {
+      loadStarterExample();
+    } else {
+      loadPreset(state.presetId, { announce: true });
+    }
+  });
+
+  els.guideBtn.addEventListener('click', openGuideModal);
+  els.guideCloseX.addEventListener('click', () => closeGuideModal());
+  els.guideCloseBtn.addEventListener('click', () => closeGuideModal());
+  els.guideLoadStarterBtn.addEventListener('click', loadStarterExample);
+  els.guideDialog.addEventListener('click', (e) => {
+    if (e.target === els.guideDialog) {
+      closeGuideModal();
+    }
+  });
+  els.guideDialog.addEventListener('close', () => {
+    if (document.activeElement === document.body) {
+      els.guideBtn.focus();
+    }
   });
 
   els.copyBtn.addEventListener('click', async () => {
@@ -1191,6 +1343,14 @@ function bindEvents() {
       selectTab(TAB_IDS[nextIdx], { moveFocus: true });
     }
   });
+
+  if (typeof ResizeObserver !== 'undefined') {
+    const ro = new ResizeObserver(() => {
+      cancelAnimationFrame(state.gutterRaf);
+      state.gutterRaf = requestAnimationFrame(() => updateGutter());
+    });
+    ro.observe(els.editor);
+  }
 }
 
 async function boot() {
@@ -1204,19 +1364,20 @@ async function boot() {
     state.mode = shared.mode === 'reported' ? 'reported' : 'restated';
     state.byCostCenter = Boolean(shared.byCostCenter);
     state.inflationIndex = typeof shared.inflationIndex === 'string' ? shared.inflationIndex : '';
-    state.activeTab = TAB_IDS.includes(shared.tab) ? shared.tab : 'trial-balance';
+    state.activeTab = TAB_IDS.includes(shared.tab) ? shared.tab : 'statements';
     syncControlInputs();
-    updateGutter();
+    updateGutter(true);
     selectTab(state.activeTab);
   } else {
     const preset = PRESETS[0];
     els.editor.value = preset.code;
     syncControlInputs();
-    updateGutter();
+    updateGutter(true);
     selectTab(preset.defaults.tab);
   }
 
   applyLanguage();
+  document.fonts?.ready?.then(() => updateGutter(true));
 
   try {
     await init();

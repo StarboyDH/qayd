@@ -7,7 +7,7 @@ export const PRESETS = [
       mode: 'restated',
       byCostCenter: true,
       inflationIndex: 'CPI',
-      tab: 'inflation',
+      tab: 'statements',
     },
     code: `// Qayd v0.2 Showcase: Non-negative constraints, Cost Centers, and CPP Inflation Accounting
 
@@ -60,7 +60,7 @@ tx "Month-end operating expenses" effective 2026-01-31 recorded 2026-01-31 {
       mode: 'reported',
       byCostCenter: false,
       inflationIndex: '',
-      tab: 'trial-balance',
+      tab: 'statements',
     },
     code: `// Qayd v0.1 Demo: Multi-currency, commodity, period close, and retroactive adjustment
 
@@ -146,7 +146,7 @@ tx "February retail sales" effective 2026-02-10 recorded 2026-02-10 {
       mode: 'restated',
       byCostCenter: true,
       inflationIndex: '',
-      tab: 'trial-balance',
+      tab: 'statements',
     },
     code: `// Error Demo: Temporal non_negative Violation
 // Even though Cash ends positive on Jan 10 (+300.00 USD), Qayd rejects the
@@ -184,7 +184,7 @@ tx "Customer deposit" effective 2026-01-10 recorded 2026-01-10 {
       mode: 'restated',
       byCostCenter: true,
       inflationIndex: '',
-      tab: 'trial-balance',
+      tab: 'statements',
     },
     code: `// Error Demo: Unbalanced Entry & Currency Dimension Mismatch
 
@@ -209,3 +209,35 @@ tx "Wrong currency account" effective 2026-01-03 recorded 2026-01-03 {
 `,
   },
 ];
+
+export const STARTER_EXAMPLE = `// Qayd Starter Ledger: 3 simple transactions
+// Net Income = 1500.00 USD | Cash = 6500.00 USD
+
+unit USD : currency(2);
+
+account Asset:Cash     : Stock<USD> normal debit non_negative;
+account Equity:Capital : Stock<USD> normal credit;
+account Revenue:Sales  : Flow<USD>  normal credit;
+account Expense:Rent   : Flow<USD>  normal debit;
+
+tx "Initial Capital"
+    effective 2026-01-01
+    recorded  2026-01-01 {
+        debit  Asset:Cash     5000.00 USD;
+        credit Equity:Capital 5000.00 USD;
+}
+
+tx "January Rent"
+    effective 2026-01-05
+    recorded  2026-01-05 {
+        debit  Expense:Rent 1000.00 USD;
+        credit Asset:Cash   1000.00 USD;
+}
+
+tx "First Sales"
+    effective 2026-01-10
+    recorded  2026-01-10 {
+        debit  Asset:Cash    2500.00 USD;
+        credit Revenue:Sales 2500.00 USD;
+}
+`;

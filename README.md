@@ -10,6 +10,46 @@
 
 ---
 
+## Quick Start: Write Your First Qayd Ledger in 1 Minute
+
+Try every snippet live in the [Qayd Web Playground](https://qayd.derasat-sy.org) (click **Quick Guide** in the toolbar to load the interactive starter ledger).
+
+### 1. Declare Currencies & Units (`unit`)
+Declare every currency or commodity with its fixed decimal precision (`0..=8` fractional digits). Qayd uses 128-bit fixed-point decimals — never floating-point.
+
+```qyd
+unit USD : currency(2);
+unit SYP : currency(0);
+unit KG  : commodity(3);
+```
+
+### 2. Define Chart of Accounts (`account`)
+Use `Stock` for permanent Balance Sheet accounts (assets, liabilities, equity) and `Flow` for temporary Income Statement accounts (revenues, expenses). Specify `normal debit` or `normal credit`, and optionally add `non_negative` on `Stock` accounts to block negative cash or inventory balances on any date.
+
+```qyd
+account Asset:Cash     : Stock<USD> normal debit non_negative;
+account Equity:Capital : Stock<USD> normal credit;
+account Revenue:Sales  : Flow<USD>  normal credit;
+account Expense:Rent   : Flow<USD>  normal debit;
+```
+
+### 3. Record Journal Entries (`tx`)
+Give each transaction a quoted description, an economic `effective` date, and a bookkeeping `recorded` date, then list balanced `debit` and `credit` postings inside `{ }`.
+
+```qyd
+tx "Initial Capital"
+    effective 2026-01-01
+    recorded  2026-01-01 {
+        debit  Asset:Cash     5000.00 USD;
+        credit Equity:Capital 5000.00 USD;
+}
+```
+
+### 3 Golden Rules Enforced at Compile Time
+1. **Strict Balance:** Total debits must equal total credits independently for every unit inside each transaction.
+2. **Positive Amounts & Matching Units:** Every amount must be strictly greater than `0` (`debit` / `credit` governs direction), and postings must match their account's declared unit (no mixing currencies).
+3. **Semicolons (`;`):** End every `unit`, `account`, and posting line inside `{ }` with a semicolon (`;`). Do not place a semicolon after the closing `}` of a `tx` block.
+
 ## Why Qayd?
 
 Most accounting systems enforce financial correctness at runtime—inside database triggers, application services, or end-of-month reconciliation scripts. **Qayd** shifts those guarantees into a **static compiler pass** so invalid ledgers fail before execution with exact source spans (line and column numbers).

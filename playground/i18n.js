@@ -16,6 +16,12 @@ export const TRANSLATIONS = {
     sharedBtn: 'Link Copied',
     resetBtn: 'Reset',
     githubLabel: 'GitHub',
+    guideBtn: 'Quick Guide',
+    guideCloseAria: 'Close quick guide',
+    guideCloseBtn: 'Close',
+    guideLoadStarterBtn: 'Load Starter Example',
+    starterPresetLabel: 'Starter Example (Quick Guide)',
+    starterLoadedToast: 'Starter example loaded into editor.',
     copyToast: 'Source code copied to clipboard.',
     copyFailToast: 'Clipboard permission denied. Select and copy manually.',
     shareToast: 'Shareable playground link copied to clipboard.',
@@ -136,6 +142,12 @@ export const TRANSLATIONS = {
     sharedBtn: 'نُسخ الرابط',
     resetBtn: 'إعادة ضبط',
     githubLabel: 'GitHub',
+    guideBtn: 'دليل سريع',
+    guideCloseAria: 'إغلاق الدليل السريع',
+    guideCloseBtn: 'إغلاق',
+    guideLoadStarterBtn: 'جرّب هذا المثال البسيط',
+    starterPresetLabel: 'مثال بسيط (الدليل السريع)',
+    starterLoadedToast: 'تم تحميل المثال البسيط في المحرر.',
     copyToast: 'تم نسخ الكود إلى الحافظة.',
     copyFailToast: 'تعذّر الوصول للحافظة. حدّد النص وانسخه يدوياً.',
     shareToast: 'تم نسخ رابط المشاركة إلى الحافظة.',
@@ -238,6 +250,81 @@ export const TRANSLATIONS = {
     footerLicense: 'رخصة MIT',
     emptyLedgerHint: 'ابدأ بكتابة دفتر قيد في المحرر أو اختر نموذجاً من الشريط العلوي.',
     noUnitRows: 'لا توجد حسابات في هذا القسم.',
+  },
+};
+
+export const GUIDE_CONTENT = {
+  en: {
+    title: 'Quick Guide — Write Your First Qayd Ledger',
+    subtitle: 'Learn Qayd’s 3 core building blocks and compile-time safety rules in 1 minute.',
+    steps: [
+      {
+        heading: '1. Declare Currencies & Units (unit)',
+        body: 'Declare every currency or commodity with its fixed decimal precision (0 to 8 fractional digits). Qayd uses 128-bit fixed-point decimals — never floating-point.',
+        code: `unit USD : currency(2);\nunit SYP : currency(0);\nunit KG  : commodity(3);`,
+      },
+      {
+        heading: '2. Define Chart of Accounts (account)',
+        body: 'Use Stock for permanent Balance Sheet accounts (assets, liabilities, equity) and Flow for temporary Income Statement accounts (revenues, expenses). Specify normal debit or normal credit, and optionally add non_negative on Stock accounts to block negative cash or inventory balances on any date.',
+        code: `account Asset:Cash     : Stock<USD> normal debit non_negative;\naccount Equity:Capital : Stock<USD> normal credit;\naccount Revenue:Sales  : Flow<USD>  normal credit;\naccount Expense:Rent   : Flow<USD>  normal debit;`,
+      },
+      {
+        heading: '3. Record Journal Entries (tx)',
+        body: 'Provide a quoted description, the economic effective date and bookkeeping recorded date, then list balanced debit and credit postings inside { }.',
+        code: `tx "Initial Capital"\n    effective 2026-01-01\n    recorded  2026-01-01 {\n        debit  Asset:Cash     5000.00 USD;\n        credit Equity:Capital 5000.00 USD;\n}`,
+      },
+    ],
+    rulesHeading: '3 Golden Rules Enforced at Compile Time',
+    rules: [
+      {
+        title: 'Strict Balance',
+        body: 'Total debits must exactly equal total credits independently for every unit inside each transaction.',
+      },
+      {
+        title: 'Positive Amounts & Matching Units',
+        body: 'Every amount must be strictly greater than 0 (debit / credit governs direction), and postings must match their account’s declared unit.',
+      },
+      {
+        title: 'Semicolons (;)',
+        body: 'End every unit, account, and posting line inside { } with a semicolon (;). Do not place a semicolon after the closing } of a tx block.',
+      },
+    ],
+  },
+  ar: {
+    title: 'دليل سريع — اكتب أول دفتر بلغة قيد',
+    subtitle: 'تعلّم اللبنات الثلاث الأساسية وقواعد الأمان المحاسبي في دقيقة واحدة.',
+    steps: [
+      {
+        heading: '1. عرّف العملة أو الوحدة (unit)',
+        body: 'عرّف كل عملة أو سلعة بدقتها العشرية الثابتة (من 0 إلى 8 خانات). تعتمد قيد أعداداً عشرية ثابتة بدقة 128 بت دون أي فواصل عائمة.',
+        code: `unit USD : currency(2);\nunit SYP : currency(0);\nunit KG  : commodity(3);`,
+      },
+      {
+        heading: '2. أنشئ شجرة الحسابات (account)',
+        body: 'استخدم Stock لحسابات الميزانية العمومية الدائمة (الأصول، الالتزامات، حقوق الملكية)، وFlow لحسابات قائمة الدخل المؤقتة (الإيرادات، المصروفات). حدّد الطبيعة normal debit (مدين) أو normal credit (دائن)، وأضف non_negative اختيارياً لحسابات Stock لمنع الرصيد السالب في أي تاريخ.',
+        code: `account Asset:Cash     : Stock<USD> normal debit non_negative;\naccount Equity:Capital : Stock<USD> normal credit;\naccount Revenue:Sales  : Flow<USD>  normal credit;\naccount Expense:Rent   : Flow<USD>  normal debit;`,
+      },
+      {
+        heading: '3. سجّل القيود اليومية (tx)',
+        body: 'أضف وصف القيد بين علامتي اقتباس، وحدّد تاريخ السريان الاقتصادي (effective) وتاريخ التسجيل الدفتري (recorded)، ثم أدرج بنود المدين (debit) والدائن (credit) المتوازنة داخل { }.',
+        code: `tx "Initial Capital"\n    effective 2026-01-01\n    recorded  2026-01-01 {\n        debit  Asset:Cash     5000.00 USD;\n        credit Equity:Capital 5000.00 USD;\n}`,
+      },
+    ],
+    rulesHeading: '3 قواعد ذهبية يتأكد منها المترجم تلقائياً',
+    rules: [
+      {
+        title: 'التوازن الصارم',
+        body: 'يجب أن يتساوى مجموع المدين مع مجموع الدائن تماماً لكل وحدة على حدة داخل كل قيد.',
+      },
+      {
+        title: 'مبالغ موجبة ووحدات متطابقة',
+        body: 'يجب أن يكون كل مبلغ موجباً تماماً (> 0)، حيث يحدّد debit / credit الاتجاه، ولا يُسمح بخلط العملات داخل الحساب الواحد.',
+      },
+      {
+        title: 'الفاصلة المنقوطة (;)',
+        body: 'أنهِ كل سطر unit وaccount وكل بند داخل { } بفاصلة منقوطة (;). لا تضع فاصلة منقوطة بعد القوس المغلق } لكتلة tx.',
+      },
+    ],
   },
 };
 
