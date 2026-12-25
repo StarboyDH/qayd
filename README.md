@@ -73,14 +73,37 @@ qayd/
 │   ├── qayd-core/              # Pure compiler, static checker & bi-temporal ledger engine
 │   ├── qayd-cli/               # Native `qayd` CLI binary (`clap` derive)
 │   └── qayd-wasm/              # `wasm-bindgen` bindings (`check_qayd`, `run_qayd`, `run_qayd_with_options`)
-└── examples/
-    ├── demo.qyd                # v0.1 multi-currency, commodity, period-close & adjustment demo
-    └── inflation_and_costing.qyd # v0.2 non_negative, cost centers & CPP silent capital erosion demo
+├── examples/
+│   ├── demo.qyd                # v0.1 multi-currency, commodity, period-close & adjustment demo
+│   └── inflation_and_costing.qyd # v0.2 non_negative, cost centers & CPP silent capital erosion demo
+└── playground/                 # Static bilingual (EN/AR) Web Playground (zero-build)
+    ├── index.html              # Semantic HTML5 workspace layout
+    ├── styles.css              # Light-mode design system (Tajawal + JetBrains Mono, RTL)
+    ├── i18n.js                 # EN/AR UI dictionary & QaydError formatter
+    ├── presets.js              # 4 interactive .qyd presets
+    ├── app.js                  # Vanilla ES module WASM controller
+    └── pkg/                    # Pre-built release qayd-wasm artifacts for Cloudflare Pages
 ```
 
 - **`qayd-core`** — Hand-written UTF-8-aware lexer, recursive-descent parser, static checker, and bi-temporal ledger engine exposing `parse`, `compile`, and `evaluate`.
 - **`qayd-cli`** — Command-line tool offering `check`, `trial-balance`, and `report` with formatted caret diagnostics, `--by-cost-center`, `--inflation-index`, and table/JSON output.
 - **`qayd-wasm`** — Exports `check_qayd(source)`, `run_qayd(source, as_of, mode)`, and `run_qayd_with_options(source, { as_of, mode, by_cost_center, inflation_index })` returning JSON-compatible JS values (`serde-wasm-bindgen`). `QueryMode` serializes as `"reported"` and `"restated"`.
+
+## Web Playground
+
+The static, zero-backend **Qayd Web Playground** lives in `playground/` and executes `qayd-wasm` directly inside the browser. It supports live compilation, clickable error-to-line diagnostics, bi-temporal controls (`As Reported` / `As Restated`), cost-center reconciliation, CPP inflation auditing with silent capital erosion alerts, and a bilingual `EN | AR` toggle (keeping the `.qyd` editor strictly LTR).
+
+### Run Locally
+```bash
+python3 -m http.server -d playground 8080
+```
+Then open `http://localhost:8080`.
+
+### Deploy to Cloudflare Pages (Zero-Build)
+Because release WebAssembly artifacts are pre-compiled and committed under `playground/pkg/`, Cloudflare Pages deploys directly with no Rust toolchain needed:
+- **Framework preset:** `None`
+- **Build command:** *(leave empty)*
+- **Build output directory:** `playground`
 
 ## Usage (CLI)
 
@@ -109,8 +132,8 @@ Qayd v0.2 ships with **49 automated tests** across `qayd-core` and `qayd-wasm`:
 - **3 WASM tests (`qayd-wasm`)** — Verifying `check_qayd_impl`, `run_qayd_impl`, `run_qayd_with_options_impl`, and invalid argument handling.
 
 ### Roadmap
-- **Completed in v0.2:** Temporal `non_negative` constraints, analytical `@CostCenter` tagging & reconciliation, and CPP inflation accounting with silent capital erosion detection.
-- **Planned (v0.3):** Interactive **Web Playground** powered by `qayd-wasm` for live editing, instant compiler diagnostics, and interactive financial & CPP audit dashboards.
+- **Completed in v0.2:** Temporal `non_negative` constraints, analytical `@CostCenter` tagging & reconciliation, CPP inflation accounting with silent capital erosion detection, and the bilingual client-side **Web Playground** powered by `qayd-wasm`.
+- **Planned (v0.3):** Syntax highlighting overlay, multi-file ledger imports, and downloadable PDF/CSV audit exports.
 
 ## Author & License
 

@@ -11,6 +11,6 @@
 *~
 .DS_Store
 
-# WASM / JS build outputs
-pkg/
+# WASM / JS build outputs (keep playground/pkg/ tracked for Cloudflare Pages)
+/pkg/
 node_modules/

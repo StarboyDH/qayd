@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Qayd Playground — Statically Typed Accounting Compiler</title>
+  <meta name="description" content="Interactive client-side WebAssembly playground for Qayd v0.2: compile double-entry ledgers, verify non-negative constraints, inspect cost centers, and audit CPP inflation.">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2322C55E'/%3E%3Cpath d='M10 16.5L14.2 20.5L22.5 11.5' stroke='%23052E16' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Tajawal:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M5 12.5 9.5 17 19 7.5" />
+        </svg>
+      </div>
+      <div class="brand-text">
+        <div class="brand-title-row">
+          <h1 class="brand-title">
+            <span id="brand-name">Qayd</span>
+            <span class="brand-ar" lang="ar">(قيد)</span>
+          </h1>
+          <span class="version-badge" id="version-badge">v0.2</span>
+        </div>
+        <p class="brand-subtitle" id="brand-subtitle">Accounting Compiler &amp; Bi-Temporal Ledger</p>
+      </div>
+    </div>
+
+    <div class="header-controls">
+      <div class="preset-group">
+        <label for="preset-select" class="control-label" id="preset-label">Preset</label>
+        <select id="preset-select" class="control-select"></select>
+      </div>
+
+      <div class="toolbar-actions">
+        <button type="button" id="copy-btn" class="btn btn-secondary">
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="9" y="9" width="11" height="11" rx="2" />
+            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+          </svg>
+          <span id="copy-btn-label">Copy</span>
+        </button>
+
+        <button type="button" id="share-btn" class="btn btn-secondary">
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+            <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+          </svg>
+          <span id="share-btn-label">Share</span>
+        </button>
+
+        <button type="button" id="reset-btn" class="btn btn-secondary">
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+            <path d="M3 3v5h5" />
+          </svg>
+          <span id="reset-btn-label">Reset</span>
+        </button>
+
+        <div class="segmented" role="group" id="lang-group" aria-label="Interface language">
+          <button type="button" id="lang-en" class="segmented-btn" aria-pressed="true">EN</button>
+          <button type="button" id="lang-ar" class="segmented-btn" aria-pressed="false" lang="ar">AR</button>
+        </div>
+
+        <a id="github-link" class="btn btn-ghost" href="https://github.com/StarboyDH/qayd" target="_blank" rel="noopener noreferrer">
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
+            <path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z" />
+          </svg>
+          <span id="github-label">GitHub</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <section class="pane editor-pane" aria-labelledby="editor-title">
+      <div class="pane-header">
+        <div class="pane-title-group">
+          <span class="file-dot" aria-hidden="true"></span>
+          <h2 id="editor-title" class="pane-title mono">ledger.qyd</h2>
+        </div>
+        <div class="editor-meta mono">
+          <span id="cursor-pos">Ln 1, Col 1</span>
+          <span class="meta-sep" aria-hidden="true">·</span>
+          <span id="editor-hint">Tab = 4 spaces</span>
+        </div>
+      </div>
+
+      <div class="editor-shell" dir="ltr">
+        <div id="line-gutter" class="line-gutter" aria-hidden="true"></div>
+        <textarea
+          id="code-editor"
+          class="code-editor"
+          spellcheck="false"
+          autocomplete="off"
+          autocorrect="off"
+          autocapitalize="off"
+          wrap="off"
+          aria-label="Qayd source code editor"
+        ></textarea>
+      </div>
+
+      <div id="status-bar" class="status-bar" role="status" aria-live="polite">
+        <span class="status-badge status-loading" id="status-badge">Loading qayd-wasm kernel…</span>
+        <div id="status-stats" class="status-stats"></div>
+      </div>
+    </section>
+
+    <section class="pane output-pane" aria-label="Compilation results and financial reports">
+      <div class="controls-bar">
+        <div class="control-item">
+          <label for="as-of-input" class="control-label" id="as-of-label">As-Of</label>
+          <div class="date-input-wrap">
+            <input type="date" id="as-of-input" class="control-input mono">
+            <button type="button" id="clear-date-btn" class="btn-clear" aria-label="Clear as-of cutoff date" hidden>Clear</button>
+          </div>
+        </div>
+
+        <div class="control-item">
+          <span class="control-label" id="mode-label">Mode</span>
+          <div class="segmented" role="group" aria-labelledby="mode-label">
+            <button type="button" id="mode-reported" class="segmented-btn" aria-pressed="false">As Reported</button>
+            <button type="button" id="mode-restated" class="segmented-btn" aria-pressed="true">As Restated</button>
+          </div>
+        </div>
+
+        <label class="checkbox-control" for="cost-centers-toggle">
+          <input type="checkbox" id="cost-centers-toggle" checked>
+          <span id="cost-centers-label">Cost Centers</span>
+        </label>
+
+        <div class="control-item">
+          <label for="inflation-index-select" class="control-label" id="inflation-index-label">Index</label>
+          <select id="inflation-index-select" class="control-select control-select-compact">
+            <option value="">None</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="error-view" class="error-view" hidden></div>
+
+      <div id="results-view" class="results-view">
+        <div class="tablist" role="tablist" id="output-tablist" aria-label="Ledger output views">
+          <button type="button" role="tab" id="tab-trial-balance" aria-selected="true" data-tab="trial-balance">
+            <span id="tab-label-trial-balance">Trial Balance</span>
+          </button>
+          <button type="button" role="tab" id="tab-statements" aria-selected="false" tabindex="-1" data-tab="statements">
+            <span id="tab-label-statements">Financial Statements</span>
+          </button>
+          <button type="button" role="tab" id="tab-cost-centers" aria-selected="false" tabindex="-1" data-tab="cost-centers">
+            <span id="tab-label-cost-centers">Cost Centers</span>
+          </button>
+          <button type="button" role="tab" id="tab-inflation" aria-selected="false" tabindex="-1" data-tab="inflation">
+            <span id="tab-label-inflation">Inflation Audit (CPP)</span>
+            <span id="erosion-tab-dot" class="alert-dot" hidden aria-label="Silent capital erosion detected"></span>
+          </button>
+        </div>
+
+        <div class="panels-host">
+          <div role="tabpanel" id="panel-trial-balance" aria-labelledby="tab-trial-balance">
+            <div id="content-trial-balance" class="panel-content"></div>
+          </div>
+          <div role="tabpanel" id="panel-statements" aria-labelledby="tab-statements" hidden>
+            <div id="content-statements" class="panel-content"></div>
+          </div>
+          <div role="tabpanel" id="panel-cost-centers" aria-labelledby="tab-cost-centers" hidden>
+            <div id="content-cost-centers" class="panel-content"></div>
+          </div>
+          <div role="tabpanel" id="panel-inflation" aria-labelledby="tab-inflation" hidden>
+            <div id="content-inflation" class="panel-content"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <p id="footer-kernel">Running client-side via qayd-wasm v0.2.0 — zero backend, zero floating-point.</p>
+    <p class="footer-links">
+      <span id="footer-author">Oscar Dahbar</span>
+      <span aria-hidden="true">·</span>
+      <a href="https://github.com/StarboyDH/qayd/blob/main/LICENSE" target="_blank" rel="noopener noreferrer" id="footer-license">MIT License</a>
+    </p>
+  </footer>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
